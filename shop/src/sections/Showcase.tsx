@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useState } from "react";
 import type { Tile } from "~/types";
 import { money, thumb } from "~/components/Product";
 import { bus, useBus } from "~/sdk/bus";
@@ -122,7 +122,7 @@ export default function Showcase({
   // The editorial's photos ride along after the ideas' in the same snapshot.
   const i = [...blocks.flatMap((b) => b.ideas), ...eds];
 
-  const { data } = useQuery({
+  const { data: snapshot } = useQuery({
     queryKey: ["showcase", dept, c.map((x) => [x.type, x.terms]), i.map((x) => [x.type, x.terms])],
     queryFn: () =>
       getShowcase({
@@ -135,6 +135,18 @@ export default function Showcase({
     staleTime: 10 * 60_000,
   });
 
+  // A photo can die after the snapshot was built. Drop its tile, so the slot behaves as if it came
+  // back empty (skeleton, or the card is skipped) and no browser broken-image icon ever shows.
+  const [dead, setDead] = useState<ReadonlySet<string>>(new Set());
+  const data = snapshot && {
+    cards: snapshot.cards.map((ts) => ts.filter((t) => !dead.has(t.id))),
+    ideas: snapshot.ideas.map((t) => (t && dead.has(t.id) ? null : t)),
+  };
+  const dropPhoto = (e: React.SyntheticEvent) => {
+    const id = e.target instanceof HTMLImageElement && e.target.dataset.tile;
+    if (id) setDead((d) => new Set(d).add(id));
+  };
+
   if (started) return null;
   const kicker = dept === "masculino" ? "Masculino" : "Feminino";
   const offset = (xs: { length: number }[], n: number) => xs.slice(0, n).reduce((sum, x) => sum + x.length, 0);
@@ -146,7 +158,7 @@ export default function Showcase({
     if (blocks[n]) sections.push(<IdeaBlock key={`b${n}`} block={blocks[n]} n={n} first={offset(blocks.map((b) => b.ideas), n)} tiles={data?.ideas} />);
     if (n === 0 && eds.length) sections.push(<EditorialRow key="ed" title={editorialTitle} subtitle={editorialSubtitle} items={eds} first={i.length - eds.length} tiles={data?.ideas} />);
   }
-  return <div className="pb-8">{sections}</div>;
+  return <div className="pb-8" onErrorCapture={dropPhoto}>{sections}</div>;
 }
 
 function CardRow({ row, first, kicker, cards, top }: { row: { kicker: string; title: string; cards: CategoryCard[] }; first: number; kicker: string; cards?: Tile[][]; top: boolean }) {
@@ -227,7 +239,7 @@ function Fan({ tiles, big }: { tiles?: Tile[]; big?: boolean }) {
   const size = big ? "h-[150px] w-[104px] md:h-[220px] md:w-[152px]" : "h-[150px] w-[104px]";
   const img = (t: Tile | undefined, cls: string) =>
     t ? (
-      <img src={thumb(t.images[0], big ? 360 : 240)} alt="" loading="lazy" className={`absolute bottom-0 ${size} rounded-sm object-cover shadow-[0_8px_24px_-8px_rgba(0,0,0,0.45)] transition duration-300 ${cls}`} />
+      <img data-tile={t.id} src={thumb(t.images[0], big ? 360 : 240)} alt="" loading="lazy" className={`absolute bottom-0 ${size} rounded-sm object-cover shadow-[0_8px_24px_-8px_rgba(0,0,0,0.45)] transition duration-300 ${cls}`} />
     ) : (
       <span className={`absolute bottom-0 ${size} rounded-sm bg-white/15 ${cls}`} />
     );
@@ -244,7 +256,7 @@ function IdeaFeature({ idea, tile }: { idea: Idea; tile?: Tile | null }) {
   return (
     <button type="button" onClick={() => bus.ask(idea.text)} className="group text-left">
       <div className="aspect-[3/2] overflow-hidden rounded-sm bg-[#f0f0f0]">
-        {tile && <img src={thumb(tile.images[0], 960)} alt="" className="h-full w-full object-cover object-[50%_25%] transition duration-500 group-hover:scale-[1.02]" />}
+        {tile && <img data-tile={tile.id} src={thumb(tile.images[0], 960)} alt="" className="h-full w-full object-cover object-[50%_25%] transition duration-500 group-hover:scale-[1.02]" />}
       </div>
       <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft">✦ {idea.kicker}</p>
       <p className="mt-2 max-w-md text-2xl font-medium leading-snug tracking-tight md:text-3xl">{idea.text}</p>
@@ -257,7 +269,7 @@ function IdeaRow({ idea, tile }: { idea: Idea; tile?: Tile | null }) {
   return (
     <button type="button" onClick={() => bus.ask(idea.text)} className="group flex items-center gap-5 border-b border-line py-4 text-left first:pt-0">
       <div className="h-[132px] w-[100px] shrink-0 overflow-hidden rounded-sm bg-[#f0f0f0]">
-        {tile && <img src={thumb(tile.images[0], 240)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />}
+        {tile && <img data-tile={tile.id} src={thumb(tile.images[0], 240)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />}
       </div>
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft">{idea.kicker}</p>
@@ -282,7 +294,7 @@ function EditorialRow({ title, subtitle, items, first, tiles }: { title: string;
           return (
             <button key={e.title} type="button" onClick={() => bus.ask(e.text)} className="group w-[78%] shrink-0 snap-start text-left md:w-auto">
               <div className="aspect-[4/5] overflow-hidden bg-[#f0f0f0]">
-                {tile && <img src={thumb(tile.images[0], 900)} alt="" loading="lazy" className="h-full w-full object-cover object-[50%_20%] transition duration-700 group-hover:scale-[1.03]" />}
+                {tile && <img data-tile={tile.id} src={thumb(tile.images[0], 900)} alt="" loading="lazy" className="h-full w-full object-cover object-[50%_20%] transition duration-700 group-hover:scale-[1.03]" />}
               </div>
               <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-soft">{e.kicker}</p>
               <p className="mt-1 text-2xl font-medium tracking-tight">{e.title}</p>

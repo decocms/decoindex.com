@@ -13,8 +13,9 @@ import { TYPES, TYPE_NAMES, colorConflict, colorsIn, deptOf, detectType, overlap
  *             older than a day → also rebuild it in the background (SWR, locked)
  *   cron    → 09:00 UTC (06:00 BRT) rebuilds every spec ever requested, so the
  *             home changes once a day even with no traffic, and no visitor pays
- *   rebuild → only replaces the snapshot when the new one is complete, or the
- *             old one wasn't: a store being down never makes the home worse
+ *   rebuild → every slot that found photos is replaced; a slot that came back
+ *             empty keeps its old photos, if they still load: a store being down
+ *             never makes the home worse, and one empty slot never freezes the rest
  *
  * The CMS says *what* (a type, a store, a sort); this resolves it through the
  * same category heuristics the chat uses. Which stores and which pieces are
@@ -51,6 +52,8 @@ const IP = "decoshop-showcase";
  */
 const MAX_TRIES = 6;
 const ITEM_BUDGET = 12;
+/** How long we wait for a merchant CDN to say a photo exists. No answer counts as "exists". */
+const PHOTO_TIMEOUT = 3_000;
 /** Stores whose category tree we consult per item. Trees are memoized per isolate, so mostly free after the first item. */
 const TREE_PROBES = 24;
 
@@ -145,6 +148,21 @@ async function sample(
   return tiles;
 }
 
+/**
+ * Does the tile's photo still exist? Stores re-upload photos under new ids and delete the old files
+ * while a catalog read up to a day old still lists them. Only a definite "gone" counts: a CDN that
+ * refuses or times out on a Worker may still serve browsers. Builds only, never on a visit to a
+ * known page.
+ */
+async function photoExists(t: Tile): Promise<boolean> {
+  try {
+    const res = await fetch(t.images[0], { method: "HEAD", signal: AbortSignal.timeout(PHOTO_TIMEOUT) });
+    return res.status !== 404 && res.status !== 410;
+  } catch {
+    return true;
+  }
+}
+
 async function sampleLive(
   spec: ShowcaseSpec,
   type: ProductType,
@@ -208,13 +226,15 @@ async function sampleLive(
   const mixed: Tile[] = [];
   const seen = new Set<string>();
   const offset = day % 4; // and different pieces within each store
+  let checks = 0; // at most 2n photo checks per item; past that, a short card beats more requests
   for (let i = offset; mixed.length < n && i < 24 + offset; i++)
     for (const l of out) {
       const t = l[i % l.length];
-      if (t && mixed.length < n && !seen.has(t.id) && !taken.has(t.id)) {
+      if (t && mixed.length < n && checks < 2 * n && !seen.has(t.id) && !taken.has(t.id)) {
         seen.add(t.id);
-        taken.add(t.id);
-        mixed.push(t);
+        taken.add(t.id); // before the await: cards are built in parallel
+        checks++;
+        if (await photoExists(t)) mixed.push(t);
       }
     }
   return mixed;
@@ -227,21 +247,40 @@ async function build(spec: ShowcaseSpec, now = Date.now()): Promise<Snapshot> {
   const ideas: (Tile | null)[] = [];
   for (const [k, i] of spec.ideas.entries()) ideas.push(i.type ? ((await sample(spec, i.type, i.terms, 1, day, k, taken))[0] ?? null) : null);
   const cards = await Promise.all(spec.cards.map((c, k) => sample(spec, c.type, c.terms, 3, day, k + 10, taken)));
-  const complete = cards.every((c) => c.length) && ideas.every((t, i) => t || !spec.ideas[i].type);
-  return { data: { cards, ideas }, builtAt: now, complete };
+  const data = { cards, ideas };
+  return { data, builtAt: now, complete: isComplete(spec, data) };
 }
 
-/** Rebuild and store, unless the new one is worse than what we have. */
+const isComplete = (spec: ShowcaseSpec, d: ShowcaseData) => d.cards.every((c) => c.length) && d.ideas.every((t, i) => t || !spec.ideas[i].type);
+
+/** Fill the new build's empty slots with the old snapshot's photos that still load and aren't used elsewhere. */
+async function carryOver(next: ShowcaseData, prev: ShowcaseData): Promise<ShowcaseData> {
+  const used = new Set([...next.cards.flat(), ...next.ideas].map((t) => t?.id));
+  const usable = async (ts: (Tile | null | undefined)[]) => {
+    const free = ts.filter((t): t is Tile => !!t && !used.has(t.id));
+    const ok = await Promise.all(free.map(photoExists));
+    return free.filter((_, i) => ok[i]);
+  };
+  return {
+    cards: await Promise.all(next.cards.map(async (c, i) => (c.length ? c : usable(prev.cards[i] ?? [])))),
+    ideas: await Promise.all(next.ideas.map(async (t, i) => t ?? (await usable([prev.ideas[i]]))[0] ?? null)),
+  };
+}
+
+/**
+ * Rebuild and store. Slot by slot, not all or nothing: keeping the whole old snapshot whenever one
+ * slot was empty froze the home for days on photos the stores had since deleted (Biquínis, Dec 2026).
+ */
 async function refresh(spec: ShowcaseSpec, h: string, prev: Snapshot | null): Promise<Snapshot> {
-  const next = await build(spec);
-  if (!prev || next.complete || !prev.complete) {
-    await env.SHARES?.put(SNAPSHOT(h), JSON.stringify(next));
-    return next;
+  let next = await build(spec);
+  if (prev && !next.complete) {
+    const data = await carryOver(next.data, prev.data);
+    const complete = isComplete(spec, data);
+    // Full only thanks to old photos: look for new ones again in ~1h instead of a day.
+    next = { data, complete, builtAt: complete ? Date.now() - DAY + 60 * 60_000 : Date.now() };
   }
-  // Keep the good snapshot, but stamp it so we don't retry on every visit.
-  const kept = { ...prev, builtAt: Date.now() - DAY + 60 * 60_000 }; // retry in ~1h
-  await env.SHARES?.put(SNAPSHOT(h), JSON.stringify(kept));
-  return kept;
+  await env.SHARES?.put(SNAPSHOT(h), JSON.stringify(next));
+  return next;
 }
 
 function valid(spec: ShowcaseSpec): ShowcaseSpec {
