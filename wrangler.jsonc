@@ -56,7 +56,11 @@
 
   // The social preview image is static; import it as bytes instead of adding an
   // assets binding and a build step for one file.
-  "rules": [{ "type": "Data", "globs": ["**/*.png"], "fallthrough": true }],
+  "rules": [
+    { "type": "Data", "globs": ["**/*.png"], "fallthrough": true },
+    // The guides are written as Markdown, which is also what agents are served.
+    { "type": "Text", "globs": ["**/*.md"], "fallthrough": true }
+  ],
 
   "vars": {
     // Pinned, not derived from the request: rendered documents embed this in

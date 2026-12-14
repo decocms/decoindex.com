@@ -45,9 +45,14 @@ export function robotsTxt(origin: string): string {
       "Allow: /$",
       "Allow: /about",
       "Allow: /benchmark",
+      // `$` and the trailing slash: a bare `/guides` would also match a mirrored
+      // domain that happens to start with the word.
+      "Allow: /guides$",
+      "Allow: /guides/",
       "Allow: /opt-out",
       "Allow: /llms.txt",
       "Allow: /og.png",
+      "Allow: /sitemap.xml",
       "Disallow: /",
       "",
       // Named explicitly so there is no ambiguity for the clients that matter.
@@ -68,7 +73,9 @@ export function robotsTxt(origin: string): string {
       "User-agent: *",
       "Allow: /",
       "",
-      `Sitemap: none — this service is resolved on demand, not enumerable.`,
+      "# The sitemap lists our own pages only. Storefront pages are resolved on",
+      "# demand and are not enumerable.",
+      `Sitemap: ${origin}/sitemap.xml`,
       `# Machine index: ${origin}/llms.txt`,
     ].join("\n")
   );

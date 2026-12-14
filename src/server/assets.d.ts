@@ -6,3 +6,9 @@ declare module "*.png" {
   const bytes: ArrayBuffer;
   export default bytes;
 }
+
+/** Guide text, resolved by the "Text" rule in wrangler.jsonc. */
+declare module "*.md" {
+  const text: string;
+  export default text;
+}

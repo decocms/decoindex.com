@@ -30,6 +30,7 @@ URL works immediately, and costs nothing the second time.
 | `....json` | Any of the above as structured JSON instead of Markdown |
 | `/llms.txt` | Machine index: the convention, and the storefronts checked to work |
 | `/benchmark` | Measured cost of reading a storefront both ways |
+| `/guides` | Our own articles, indexable and listed in `/sitemap.xml`. Written in `content/guides`; agents get the Markdown, people get HTML. |
 | `POST /feedback` | Tell us a document is wrong. Public, unauthenticated, rate-limited per IP. |
 | `/mcp` | The same reads as MCP tools, for hosts that prefer a tool to a fetch |
 | `/about`, `/opt-out` | The service itself |

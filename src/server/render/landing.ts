@@ -217,6 +217,13 @@ const TEMPLATE = /* html */ `<!doctype html>
            never rehost their images, and tag outbound links so they can see the visit came
            through an agent. If you're building for a brand, you can tell them that.</p>
       </div>
+      <div class="row">
+        <h3>Guides, for any store</h3>
+        <p>Two guides that are useful with or without us:
+           <a href="/guides/browse-online-stores-as-markdown" target="_self">how to browse online stores as
+           Markdown</a>, and <a href="/guides/agent-native-shopping-storefront" target="_self">what makes a
+           storefront agent-native</a>.</p>
+      </div>
     </div>
   </div>
 </section>

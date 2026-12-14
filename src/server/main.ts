@@ -1,10 +1,10 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { Env } from "./env";
 import { parsePath } from "./lib/url";
 import { classifyClient, track } from "./lib/registry";
 import { readDoc, docKey } from "./lib/store";
-import { classifySurface, readThrough } from "./lib/read";
+import { MARKDOWN_TYPE, classifySurface, readThrough } from "./lib/read";
 import { BadReport, submitFeedback } from "./lib/feedback";
 import { handleMcp } from "./mcp/server";
 import { isBlockedCrawler, robotsTxt } from "./lib/robots";
@@ -16,6 +16,7 @@ import {
   type JourneyRun,
   type ModelResults,
 } from "./render/benchmark";
+import { GUIDES, guideHtml, guideMarkdown, guidesIndexHtml, guidesIndexMarkdown, sitemapXml } from "./render/guides";
 // Imported as bytes via the "Data" rule in wrangler.jsonc.
 import ogImage from "../../assets/og.png";
 // The committed output of `npm run bench`. Static data — the page makes no
@@ -113,6 +114,53 @@ app.get("/benchmark", (c) =>
   ),
 );
 
+/**
+ * The guides: our own articles, and unlike everything under /{domain}/ meant to
+ * be indexed. `guides` has no dot, so it can never be a merchant domain.
+ *
+ * One URL, two representations, because the URL an agent cites is the one a
+ * person will open. `private` keeps shared caches from replaying one audience's
+ * copy to the other; the `.md` twin is always Markdown, so it caches normally.
+ * Only named agents and scripts get Markdown by default: link-preview and search
+ * bots need the HTML, because that is where the OG tags and JSON-LD are.
+ */
+const GUIDE_READERS = ["openai", "anthropic", "perplexity", "google-ai", "script"];
+
+function guidePage(c: Context<Ctx>, path: string, suffix: boolean, html: () => string, markdown: () => string) {
+  const cls = classifyClient(c.req.header("user-agent"), c.req.raw.cf);
+  const asked = suffix || /\btext\/markdown\b/i.test(c.req.header("accept") ?? "");
+  const md = asked || (GUIDE_READERS.includes(cls) && !c.req.query("html"));
+  track(c.env, c.executionCtx, {
+    name: md ? "read" : "view",
+    surface: "guide",
+    ua: c.req.header("user-agent"),
+    cf: c.req.raw.cf,
+    meta: { path: c.req.path },
+  });
+  c.header("cache-control", suffix ? "public, max-age=300, s-maxage=60" : "private, max-age=300");
+  if (!suffix) c.header("vary", "Accept, User-Agent");
+  c.header("link", `<${c.env.PUBLIC_ORIGIN}${path}>; rel="canonical"`);
+  return md ? c.body(markdown(), 200, { "content-type": MARKDOWN_TYPE }) : c.html(html());
+}
+
+app.get("/guides/", (c) => c.redirect("/guides", 308));
+app.on("GET", ["/guides", "/guides.md"], (c) => {
+  const o = c.env.PUBLIC_ORIGIN;
+  return guidePage(c, "/guides", c.req.path.endsWith(".md"), () => guidesIndexHtml(o), () => guidesIndexMarkdown(o));
+});
+
+app.get("/guides/:slug", (c) => {
+  const slug = c.req.param("slug");
+  const g = GUIDES.find((x) => x.slug === slug.replace(/\.md$/, ""));
+  if (!g) return c.notFound();
+  const o = c.env.PUBLIC_ORIGIN;
+  return guidePage(c, `/guides/${g.slug}`, slug.endsWith(".md"), () => guideHtml(o, g), () => guideMarkdown(o, g));
+});
+
+app.get("/sitemap.xml", (c) =>
+  c.body(sitemapXml(c.env.PUBLIC_ORIGIN), 200, { "content-type": "application/xml; charset=utf-8" }),
+);
+
 /** Social preview. Immutable: regenerating it is a deploy, so cache it hard. */
 app.get("/og.png", () =>
   new Response(ogImage, {
@@ -201,6 +249,10 @@ app.get("/llms.txt", (c) => {
       "coupons, delivery dates for an address, and anything priced for one shopper.",
       "Those belong to the merchant. Every document repeats this in its own body, so a",
       "page read in isolation still knows what it may promise.",
+      "",
+      "## Guides",
+      "",
+      ...GUIDES.map((g) => `- ${o}/guides/${g.slug} — ${g.description}`),
       "",
       "## Telling us something is wrong",
       "",

@@ -82,6 +82,8 @@ surface" below for the tiers and the rules a tool has to follow.
 
 Other routes: `/` (HTML for browsers, 302 to `/llms.txt` for agents), `/llms.txt`,
 `/about`, `/opt-out`, `/benchmark` (static, from committed bench results),
+`/guides` and `/guides/{slug}` (our articles, `content/guides/*.md`: the only
+pages besides `/` and `/benchmark` meant to rank), `/sitemap.xml` (own pages only),
 `/feedback` (public, unauthenticated, IP rate-limited), `/robots.txt`, `/og.png`,
 `/healthz`, `POST /e` (cookieless landing beacon). `/{domain}/llms.txt` 308s to
 `/{domain}` — one index per storefront, because pointing agents at a second

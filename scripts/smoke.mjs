@@ -57,6 +57,41 @@ await check("service llms.txt advertises the URL swap", async () => {
   assert.match(body, /decoindex\.com\/\{domain\}/);
 });
 
+/**
+ * The guides are ours and indexable, the opposite of every storefront page (whose
+ * noindex is checked below). Nothing under /{domain}/ may reach the sitemap.
+ */
+const BROWSER = { "user-agent": "Mozilla/5.0 (Macintosh) Chrome/140 Safari/537.36", accept: "text/html" };
+const ORIGIN = "https://decoindex.com";
+
+await check("guides: indexable HTML for people, Markdown for agents, all in the sitemap", async () => {
+  const sitemap = (await get("/sitemap.xml")).body;
+  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const guides = locs.filter((u) => u.startsWith(`${ORIGIN}/guides/`));
+  assert.ok(guides.length >= 2, `only ${guides.length} guides in the sitemap`);
+  for (const u of locs) {
+    const { pathname } = new URL(u);
+    assert.ok(!pathname.split("/")[1].includes("."), `${u}: a storefront page is in the sitemap`);
+    assert.equal((await fetch(BASE + pathname, { headers: BROWSER })).status, 200, `${u} is dead`);
+  }
+  for (const u of guides) {
+    const { pathname } = new URL(u);
+    const res = await fetch(BASE + pathname, { headers: BROWSER });
+    const html = await res.text();
+    assert.equal(res.headers.get("x-robots-tag"), null, `${pathname} is not indexable`);
+    assert.ok(html.includes(`<link rel="canonical" href="${u}">`), `${pathname}: wrong canonical`);
+    const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
+    assert.equal(ld["@type"], "Article");
+    assert.ok(!/```|\*\*|\]\(http/.test(html.replace(/<pre[\s\S]*?<\/pre>/g, "")), `${pathname}: raw Markdown in the HTML`);
+    for (const [path, ua] of [[pathname, "Claude-User/1.0"], [`${pathname}.md`, BROWSER["user-agent"]]]) {
+      const md = await (await fetch(BASE + path, { headers: { "user-agent": ua } })).text();
+      assert.match(md, /^# /, `${path}: not Markdown for ${ua}`);
+    }
+  }
+  assert.equal((await get("/guides/nope")).res.status, 404);
+  assert.ok((await get("/robots.txt")).body.includes(`Sitemap: ${ORIGIN}/sitemap.xml`));
+});
+
 await check("static assets are not treated as merchant domains", async () => {
   for (const p of ["/favicon.ico", "/apple-touch-icon.png"]) {
     const { res } = await get(p);
