@@ -138,7 +138,7 @@ export const FAVICON =
  * the shared chrome has to opt back out with target="_self" or the site opens
  * a new tab for its own navigation.
  */
-export function header(active: "benchmark" | null = null): string {
+export function header(active: "benchmark" | "guides" | null = null, claim = "#claim"): string {
   const mark = (id: string) => (active === id ? ' aria-current="page"' : "");
   return `<header>
   <div class="wrap hd">
@@ -147,9 +147,10 @@ export function header(active: "benchmark" | null = null): string {
       <!-- Benchmark keeps its place on a phone. It is the one link that argues
            the case; llms.txt and About are for people already convinced. -->
       <a href="/benchmark" target="_self"${mark("benchmark")}>Benchmark</a>
+      <a class="hide-sm" href="/guides" target="_self"${mark("guides")}>Guides</a>
       <a class="hide-sm" href="/llms.txt">llms.txt</a>
       <a class="hide-sm" href="/about">About</a>
-      <a href="#claim" target="_self" class="btn btn-ink" style="padding:8px 18px;font-size:14px">Claim your store</a>
+      <a href="${claim}" target="_self" class="btn btn-ink" style="padding:8px 18px;font-size:14px">Claim your store</a>
     </nav>
   </div>
 </header>`;
@@ -160,6 +161,7 @@ export const FOOTER = `<footer>
     <span>decoindex — commerce index by <a href="https://decocms.com">decocms.com</a></span>
     <span class="sp"></span>
     <a href="/benchmark" target="_self">Benchmark</a>
+    <a href="/guides" target="_self">Guides</a>
     <a href="/about">About</a>
     <a href="/llms.txt">llms.txt</a>
     <a href="/opt-out">Opt out</a>

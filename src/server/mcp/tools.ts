@@ -29,7 +29,7 @@ import {
 const TRAFFIC_FILTERS = {
   ua_class: { column: "ua_class", description: "Client class, e.g. openai, browser, datacenter." },
   domain: { column: "domain", description: "Storefront domain." },
-  surface: { column: "surface", description: "product | listing | home | llms | root-redirect" },
+  surface: { column: "surface", description: "product | listing | home | llms | root-redirect | guide" },
   country: { column: "country", description: "ISO country code." },
   network: { column: "json_extract(meta,'$.aso')", description: "Network (ASN organisation) name." },
   bot: { column: "json_extract(meta,'$.bot')", description: "Cloudflare verified-bot category." },
