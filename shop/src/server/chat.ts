@@ -8,7 +8,7 @@ import type { Env, ExecutionContext } from "./env";
 import { logEvent } from "./events";
 import { findProducts, similar } from "./find";
 import { preselect, rankTiles, rosterLine, scoreTiles, topByScore } from "./jev";
-import { MERCHANT_IMAGE, describe } from "./vision";
+import { describe, isMerchantImage } from "./vision";
 import { refine } from "./refine";
 import { TYPE_NAMES } from "./taxonomy";
 
@@ -434,7 +434,7 @@ export async function handleSimilar(req: Request, env: Env, ctx: ExecutionContex
     category: typeof seed.category === "string" ? seed.category.slice(0, 80) : undefined,
     priceMinor: Number.isFinite(seed.priceMinor) ? Number(seed.priceMinor) : undefined,
     // Only a merchant CDN photo: the URL goes to a vision model, so nothing arbitrary.
-    image: typeof seed.image === "string" && MERCHANT_IMAGE.test(seed.image) ? seed.image : undefined,
+    image: typeof seed.image === "string" && isMerchantImage(seed.image) ? seed.image : undefined,
   };
   let hits = 0;
   const rank = { jevMs: 0, visionMs: 0, cost: 0, vision: "", look: [] as string[] };

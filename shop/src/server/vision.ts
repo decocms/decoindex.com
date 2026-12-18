@@ -1,8 +1,20 @@
 import { thumb } from "~/components/Product";
+import { brandByDomain } from "./brands";
 import type { Env } from "./env";
 
 /** Photos we pass to a vision model: merchant CDNs only (the same ones `thumb()` resizes). */
-export const MERCHANT_IMAGE = /^https:\/\/[^/]+(\.vteximg\.com\.br|\.vtexassets\.com|cdn\.shopify\.com)\/|^https:\/\/[^/]+\/cdn\/shop\//;
+export function isMerchantImage(raw: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:") return false;
+  const host = u.hostname.toLowerCase();
+  if (host === "cdn.shopify.com" || host.endsWith(".vteximg.com.br") || host.endsWith(".vtexassets.com")) return true;
+  return u.pathname.startsWith("/cdn/shop/") && !!brandByDomain(host);
+}
 
 const TIMEOUT = 7_000; // luna sometimes passes 5s; the Jev store pick runs alongside, so this hides
 
